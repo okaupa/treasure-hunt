@@ -55,8 +55,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let pid=ls.get('tp_pid')||Math.random().toString(36).slice(2,10); ls.set('tp_pid',pid);
 let code=null, room=null, sel=null, es=null, gate=false;
 
-const url=p=>`${DB_URL}/rooms/${code}${p||''}.json`;
-const api=(m,p,b)=>fetch(url(p),{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()).catch(()=>{say('通信エラー。もう一度試してください');return null});
+const url=p=>`${DB_URL}/treasure-rooms/${code}${p||''}.json`;
+let apiErr=false;
+const api=(m,p,b)=>{apiErr=false;return fetch(url(p),{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()).then(r=>{if(r&&r.error){apiErr=true;say('Firebaseのルールで拒否されました');return null}return r}).catch(()=>{apiErr=true;say('通信エラー。もう一度試してください');return null})};
 function say(t){const m=$('#msg');if(m){m.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>{m.textContent=''},2500)}}
 
 function subscribe(){
@@ -84,7 +85,8 @@ async function create(){
   const cs='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   code=Array.from({length:4},()=>cs[Math.floor(Math.random()*cs.length)]).join('');
   if(await api('GET')){code=null;return say('コードが重なりました。もう一度押してください')}
-  await api('PUT','',{host:pid,phase:'lobby',players:{[pid]:{name,order:0}}});
+  const ok=await api('PUT','',{host:pid,phase:'lobby',players:{[pid]:{name,order:0}}});
+  if(!ok){code=null;return}
   subscribe();
 }
 async function join(){
@@ -92,7 +94,7 @@ async function join(){
   const c=$('#cd').value.trim().toUpperCase(); if(c.length!==4)return say('部屋コードは4文字です');
   ls.set('tp_name',name); code=c;
   const r=await api('GET');
-  if(!r){code=null;return say('その部屋は見つかりません')}
+  if(!r){code=null;if(!apiErr)say('その部屋は見つかりません');return}
   const ps=r.players||{};
   if(!ps[pid]){
     if(r.phase!=='lobby'){code=null;return say('もう始まっています')}

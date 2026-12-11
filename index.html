@@ -31,6 +31,18 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-o
 .spot.mine{border-color:var(--mine);background:#8fe3b033}
 .spot.empty{opacity:.4}
 .spot.hit{background:#f2b84b99;border-color:var(--gold);color:#3a2600}
+.scene{width:100%;height:auto;display:block;border-radius:16px;border:4px solid #0b2227;background:#0b2227}
+.sp{cursor:pointer;outline:none}
+.sp .hl{fill:#0000;stroke:none;pointer-events:all}
+@media (hover:hover){.sp:hover .hl{stroke:#fff;stroke-width:2;stroke-dasharray:4 3}}
+.sp:focus-visible .hl{stroke:#fff;stroke-width:2;stroke-dasharray:4 3}
+.sp.sel .hl{fill:#f2b84b44;stroke:var(--gold);stroke-width:3;stroke-dasharray:none}
+.sp.mine .hl{fill:#8fe3b033;stroke:var(--mine);stroke-width:3;stroke-dasharray:none}
+.sp.hit .hl{fill:#f2b84b77;stroke:var(--gold);stroke-width:3;stroke-dasharray:none}
+.sp.empty .art{opacity:.35}
+.ic{font-size:26px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.sp.empty .ic{font-size:30px;fill:#fff}
+.lb{font-size:9.5px;font-weight:700;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#000a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .msg{text-align:center;margin:10px 0;min-height:24px;font-size:14px}
 .turn{font-weight:700;color:var(--gold);text-align:center;font-size:17px}
 .score{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:13px;margin:8px 0}
@@ -44,11 +56,35 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-o
 <script>
 // ★ Firebase Realtime Database のURLに書き換えてください
 const DB_URL='https://first-impression-game-1a37e-default-rtdb.asia-southeast1.firebasedatabase.app';
-const TRIES=3, MAX=5;
-const SPOTS=[["🖼️","絵画"],["🪟","カーテン"],["🕰️","時計"],["📚","本棚"],
-["📺","テレビ"],["🛏️","ベッド"],["🪴","観葉植物"],["🗄️","引き出し"],
-["🛋️","ソファ"],["🧊","冷蔵庫"],["🖥️","机"],["🚪","クローゼット"],
-["🧸","ぬいぐるみ"],["🧺","かご"],["🎒","バッグ"],["🟫","ラグ"]];
+const MAX=4, tries=n=>n<=2?3:2;
+const BC=['#b44a4a','#3f6f8f','#d9a441','#4f8f5a','#7a4f8f','#c9764a'];
+const bk=(x,y,h,cs)=>cs.map((c,k)=>`<rect x="${x+k*7}" y="${y-h+(k%3)*3}" width="6" height="${h-(k%3)*3}" fill="${c}"/>`).join('');
+const ROOM=`<defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b98a55"/><stop offset="1" stop-color="#8e5f33"/></linearGradient></defs>
+<polygon points="0,0 400,0 360,20 40,20" fill="#efe6d6"/>
+<rect x="40" y="20" width="320" height="180" fill="#e4d4b6"/>
+<rect x="40" y="150" width="320" height="50" fill="#cfb68f"/>
+<path d="M40 150H360" stroke="#a88e68" stroke-width="2"/>
+<polygon points="0,0 40,20 40,200 0,240" fill="#cdb996"/>
+<polygon points="400,0 360,20 360,200 400,240" fill="#c2ae8a"/>
+<polygon points="40,200 360,200 400,240 400,300 0,300 0,240" fill="url(#fl)"/>
+<path d="M40 200L0 300M104 200L80 300M168 200L160 300M232 200L240 300M296 200L320 300M360 200L400 300" stroke="#6e4527" stroke-opacity=".35" stroke-width="1.5"/>
+<path d="M40 197H360V202H40Z" fill="#7a5b3a"/>`;
+const SPOTS=[
+{n:'本棚',b:[55,62,60,138],l:[85,55],a:`<ellipse cx="85" cy="201" rx="34" ry="3" fill="#000" fill-opacity=".2"/><rect x="55" y="62" width="60" height="138" fill="#7a4f2b"/><rect x="59" y="66" width="52" height="130" fill="#4e3219"/><rect x="59" y="100" width="52" height="4" fill="#7a4f2b"/><rect x="59" y="134" width="52" height="4" fill="#7a4f2b"/><rect x="59" y="168" width="52" height="4" fill="#7a4f2b"/>${bk(62,100,24,BC)}${bk(62,134,24,BC.slice(2).concat(BC.slice(0,2)))}${bk(62,168,24,BC.slice(1).concat(BC.slice(0,1)))}`},
+{n:'時計',b:[115,55,30,30],l:[130,50],a:`<circle cx="130" cy="70" r="13" fill="#f6efe0" stroke="#5b3a1a" stroke-width="3"/><path d="M130 70V61M130 70L136 73" stroke="#333" stroke-width="2" stroke-linecap="round" fill="none"/>`},
+{n:'カーテン',b:[145,43,100,95],l:[195,148],a:`<rect x="165" y="55" width="60" height="70" fill="#bfe3ee" stroke="#7a5b3a" stroke-width="3"/><path d="M195 55V125M165 90H225" stroke="#7a5b3a" stroke-width="2"/><rect x="160" y="125" width="70" height="4" fill="#7a5b3a"/><path d="M150 47H174Q170 90 176 135H150Z" fill="#b44a4a"/><path d="M240 47H216Q220 90 214 135H240Z" fill="#b44a4a"/><path d="M157 50V133M165 50V133M233 50V133M225 50V133" stroke="#8f3434" stroke-width="1.5"/><path d="M145 47H245" stroke="#4a3a2a" stroke-width="3"/>`},
+{n:'絵画',b:[272,45,60,50],l:[302,40],a:`<rect x="275" y="50" width="55" height="42" fill="#6b4a2b"/><rect x="280" y="55" width="45" height="32" fill="#8ec5d6"/><circle cx="316" cy="64" r="5" fill="#f6d36b"/><path d="M280 87L296 66L306 78L314 70L325 87Z" fill="#4e7f5a"/>`},
+{n:'ソファ',b:[246,130,108,76],l:[300,125],a:`<ellipse cx="300" cy="204" rx="56" ry="4" fill="#000" fill-opacity=".2"/><rect x="255" y="135" width="90" height="42" rx="8" fill="#3f6f8f"/><rect x="252" y="168" width="96" height="26" rx="6" fill="#4f86ab"/><rect x="262" y="160" width="36" height="22" rx="5" fill="#5c97bd"/><rect x="302" y="160" width="36" height="22" rx="5" fill="#5c97bd"/><rect x="246" y="150" width="14" height="46" rx="7" fill="#356180"/><rect x="340" y="150" width="14" height="46" rx="7" fill="#356180"/><rect x="252" y="194" width="6" height="8" fill="#2b2b2b"/><rect x="342" y="194" width="6" height="8" fill="#2b2b2b"/>`},
+{n:'ラグ',b:[147,242,156,40],l:[225,294],a:`<ellipse cx="225" cy="262" rx="78" ry="20" fill="#9a3b3b"/><ellipse cx="225" cy="262" rx="64" ry="15" fill="none" stroke="#e8c27a" stroke-width="2"/><ellipse cx="225" cy="262" rx="40" ry="8" fill="#b24a4a"/>`},
+{n:'観葉植物',b:[335,172,56,90],l:[363,274],a:`<ellipse cx="365" cy="258" rx="22" ry="4" fill="#000" fill-opacity=".2"/><ellipse cx="365" cy="206" rx="8" ry="26" fill="#2f7a40" transform="rotate(-38 365 232)"/><ellipse cx="365" cy="206" rx="8" ry="26" fill="#2f7a40" transform="rotate(38 365 232)"/><ellipse cx="365" cy="204" rx="8" ry="28" fill="#4aa05a" transform="rotate(-12 365 232)"/><ellipse cx="365" cy="204" rx="8" ry="28" fill="#4aa05a" transform="rotate(14 365 232)"/><path d="M351 232H379L375 258H355Z" fill="#b5653a"/><rect x="349" y="229" width="32" height="6" rx="2" fill="#c97a4a"/>`},
+{n:'机',b:[25,200,100,90],l:[75,297],a:`<ellipse cx="75" cy="284" rx="52" ry="4" fill="#000" fill-opacity=".2"/><rect x="32" y="230" width="6" height="52" fill="#6e4527"/><rect x="112" y="230" width="6" height="52" fill="#6e4527"/><rect x="40" y="230" width="34" height="22" fill="#7a4d2b" stroke="#5b381c"/><circle cx="57" cy="241" r="2" fill="#e8c27a"/><rect x="28" y="222" width="94" height="8" rx="2" fill="#8a5a33"/><rect x="50" y="216" width="18" height="6" fill="#b44a4a"/><rect x="52" y="211" width="15" height="5" fill="#3f6f8f"/><ellipse cx="102" cy="221" rx="9" ry="2.5" fill="#333"/><path d="M102 221L97 200L109 192" stroke="#333" stroke-width="2" fill="none"/><path d="M104 188L118 196L110 201Z" fill="#f2b84b"/>`}
+];
+function grid(cell){
+  const g=SPOTS.map((s,i)=>{const c=cell(i)||{},[x,y,w,h]=s.b;
+    return `<g class="sp ${c.cls||''}" data-i="${i}" tabindex="0" role="button" aria-label="${s.n}"><g class="art">${s.a}</g><rect class="hl" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${c.icon?`<text class="ic" x="${x+w/2}" y="${y+h/2}">${c.icon}</text>`:''}<text class="lb" x="${s.l[0]}" y="${s.l[1]}">${c.label||s.n}</text></g>`}).join('');
+  return `<svg class="scene" viewBox="0 0 400 300" role="group" aria-label="部屋">${ROOM}${g}</svg>`;
+}
+
 const $=s=>document.querySelector(s), app=$('#app');
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -133,16 +169,14 @@ function search(i){
   const hits=L.filter(p=>p.id!==pid&&T[p.id]===i).map(p=>p.id);
   const total=Object.values(S).reduce((a,s)=>a+(s.hits||[]).length,0)+hits.length;
   const u={['searched/s'+i]:hits.length?{by:pid,hits}:{by:pid},turn:t+1};
-  if(t+1>=n*TRIES||total>=n)u.phase='end';
+  if(t+1>=n*tries(n)||total>=n)u.phase='end';
+  const nx=L[(t+1)%n],S2=Object.assign({},S,{['s'+i]:1});
+  if(!SPOTS.some((_,k)=>!S2['s'+k]&&T[nx.id]!==k))u.phase='end';
   room.searched=Object.assign({},S,{['s'+i]:u['searched/s'+i]}); room.turn=t+1; render();
   api('PATCH','',u);
 }
 
 // ---- views ----
-function grid(cell){
-  return '<div class="room">'+SPOTS.map((s,i)=>{const c=cell(i)||{};
-    return `<button class="spot ${c.cls||''}" data-i="${i}" aria-label="${s[1]}">${c.icon||s[0]}<small>${c.label||s[1]}</small></button>`}).join('')+'</div>';
-}
 function home(){
   const q=new URLSearchParams(location.search).get('room')||'';
   const bad=DB_URL.includes('YOUR-PROJECT');
@@ -177,7 +211,7 @@ function render(){
     if(!me.hid)h+=`<button class="b" data-a="hide" ${sel==null?'disabled':''}>ここにかくす</button>`;
   }
   else if(ph==='seek'){
-    const t=room.turn||0,cur=L[t%n],mine=cur.id===pid,left=TRIES-Object.values(S).filter(s=>s.by===pid).length;
+    const t=room.turn||0,cur=L[t%n],mine=cur.id===pid,left=tries(n)-Object.values(S).filter(s=>s.by===pid).length;
     h+=`<div class="turn">${mine?'あなたの番！宝がありそうな場所をタップ':esc(cur.name)+'さんの番'}</div>${board}
     <div class="msg" id="msg">残り${left}回</div>`;
     h+=grid(i=>{const s=S['s'+i];
@@ -201,6 +235,8 @@ app.onclick=e=>{
   if(b.dataset.i!==undefined)return tap(+b.dataset.i);
   ({create,join,start,hide,again,leave,copy})[b.dataset.a]();
 };
+
+app.onkeydown=e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.dataset&&t.dataset.i!==undefined){e.preventDefault();tap(+t.dataset.i)}};
 
 // resume
 const saved=ls.get('tp_code');

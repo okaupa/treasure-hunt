@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宝さがしルーム</title>
+<style>
+:root{--bg:#12343b;--ink:#f6efe0;--panel:#1c4a53;--gold:#f2b84b;--wall:#2f7a80;--floor:#b9824f;--mine:#8fe3b0}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;justify-content:center;background:var(--bg);color:var(--ink);font-family:"Hiragino Maru Gothic ProN","Yu Gothic","Noto Sans JP",system-ui,sans-serif}
+#app{width:100%;max-width:480px;padding:16px 14px 32px}
+h1{font-size:24px;text-align:center;margin:10px 0 16px;color:var(--gold);letter-spacing:.06em}
+.card{background:var(--panel);border-radius:16px;padding:14px;margin-bottom:12px}
+.card p{margin:4px 0;font-size:14px;line-height:1.6}
+input{width:100%;padding:12px;border-radius:12px;border:2px solid #3b7a83;background:#0e2a30;color:var(--ink);font-size:16px;margin:6px 0}
+input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.b{width:100%;padding:14px;border:0;border-radius:12px;background:var(--gold);color:#3a2600;font-size:16px;font-weight:700;margin-top:8px}
+.b:disabled{opacity:.4}
+.b.sub{background:#3b7a83;color:var(--ink)}
+.code{font-size:44px;letter-spacing:.3em;text-indent:.3em;text-align:center;color:var(--gold);font-weight:800}
+.pl{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid #2f6870}
+.room{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border-radius:16px;border:4px solid #0b2227;
+ background:
+ linear-gradient(#0000 0 50%,#00000026 50% calc(50% + 4px),#0000 calc(50% + 4px)),
+ repeating-linear-gradient(90deg,#0000 0 18px,#ffffff14 18px 20px) top/100% 50% no-repeat,
+ linear-gradient(var(--wall) 0 50%,var(--floor) 50%)}
+.spot{aspect-ratio:1;border:2px solid #ffffff40;border-radius:12px;background:#0000002e;color:#fff;font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;font-family:inherit;transition:transform .12s}
+.spot:active{transform:scale(.94)}
+.spot small{font-size:10px;margin-top:2px;line-height:1.1;text-align:center}
+.spot.sel{border-color:var(--gold);background:#f2b84b66}
+.spot.mine{border-color:var(--mine);background:#8fe3b033}
+.spot.empty{opacity:.4}
+.spot.hit{background:#f2b84b99;border-color:var(--gold);color:#3a2600}
+.msg{text-align:center;margin:10px 0;min-height:24px;font-size:14px}
+.turn{font-weight:700;color:var(--gold);text-align:center;font-size:17px}
+.score{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:13px;margin:8px 0}
+.score span{background:var(--panel);border-radius:999px;padding:4px 10px}
+.warn{background:#6b2b2b}
+@media (prefers-reduced-motion:reduce){.spot{transition:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ★ Firebase Realtime Database のURLに書き換えてください
+const DB_URL='https://YOUR-PROJECT-default-rtdb.firebaseio.com';
+const TRIES=3, MAX=5;
+const SPOTS=[["🖼️","絵画"],["🪟","カーテン"],["🕰️","時計"],["📚","本棚"],
+["📺","テレビ"],["🛏️","ベッド"],["🪴","観葉植物"],["🗄️","引き出し"],
+["🛋️","ソファ"],["🧊","冷蔵庫"],["🖥️","机"],["🚪","クローゼット"],
+["🧸","ぬいぐるみ"],["🧺","かご"],["🎒","バッグ"],["🟫","ラグ"]];
+const $=s=>document.querySelector(s), app=$('#app');
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let pid=ls.get('tp_pid')||Math.random().toString(36).slice(2,10); ls.set('tp_pid',pid);
+let code=null, room=null, sel=null, es=null, gate=false;
+
+const url=p=>`${DB_URL}/rooms/${code}${p||''}.json`;
+const api=(m,p,b)=>fetch(url(p),{method:m,body:b===undefined?undefined:JSON.stringify(b)}).then(r=>r.json()).catch(()=>{say('通信エラー。もう一度試してください');return null});
+function say(t){const m=$('#msg');if(m){m.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>{m.textContent=''},2500)}}
+
+function subscribe(){
+  ls.set('tp_code',code);
+  history.replaceState(null,'','?room='+code);
+  if(es)es.close();
+  es=new EventSource(url());
+  es.addEventListener('put',refresh);
+  es.addEventListener('patch',refresh);
+  refresh();
+}
+function refresh(){api('GET').then(r=>{room=r;render();hostCheck()})}
+function hostCheck(){
+  if(!room||room.host!==pid||room.phase!=='hide'||gate)return;
+  const L=plist();
+  if(L.length>=2&&L.every(p=>p.hid)){gate=true;api('PATCH','',{phase:'seek',turn:0}).then(()=>{gate=false})}
+}
+const plist=()=>Object.entries(room.players||{}).map(([id,p])=>({id,...p})).sort((a,b)=>a.order-b.order);
+const nameOf=id=>{const p=(room.players||{})[id];return p?esc(p.name):'?'};
+
+// ---- actions ----
+async function create(){
+  const name=$('#nm').value.trim(); if(!name)return say('名前を入れてください');
+  ls.set('tp_name',name);
+  const cs='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  code=Array.from({length:4},()=>cs[Math.floor(Math.random()*cs.length)]).join('');
+  if(await api('GET')){code=null;return say('コードが重なりました。もう一度押してください')}
+  await api('PUT','',{host:pid,phase:'lobby',players:{[pid]:{name,order:0}}});
+  subscribe();
+}
+async function join(){
+  const name=$('#nm').value.trim(); if(!name)return say('名前を入れてください');
+  const c=$('#cd').value.trim().toUpperCase(); if(c.length!==4)return say('部屋コードは4文字です');
+  ls.set('tp_name',name); code=c;
+  const r=await api('GET');
+  if(!r){code=null;return say('その部屋は見つかりません')}
+  const ps=r.players||{};
+  if(!ps[pid]){
+    if(r.phase!=='lobby'){code=null;return say('もう始まっています')}
+    if(Object.keys(ps).length>=MAX){code=null;return say('満員です（最大'+MAX+'人）')}
+    const order=Math.max(-1,...Object.values(ps).map(p=>p.order))+1;
+    await api('PUT','/players/'+pid,{name,order});
+  }
+  subscribe();
+}
+const start=()=>api('PATCH','',{phase:'hide'});
+function hide(){
+  if(sel==null)return;
+  api('PATCH','',{['treasures/'+pid]:sel,['players/'+pid+'/hid']:true});
+}
+function again(){
+  const u={phase:'hide',treasures:null,searched:null,turn:0};
+  plist().forEach(p=>{u['players/'+p.id+'/hid']=null});
+  sel=null; api('PATCH','',u);
+}
+function leave(){if(es)es.close();code=null;room=null;sel=null;ls.set('tp_code',null);history.replaceState(null,'','./');render()}
+function copy(){
+  const link=location.origin+location.pathname+'?room='+code;
+  (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>say('リンクをコピーしました')).catch(()=>prompt('このリンクを送ってください',link));
+}
+function tap(i){
+  if(!room)return;
+  const me=(room.players||{})[pid];
+  if(room.phase==='hide'&&me&&!me.hid){sel=i;render();return}
+  if(room.phase==='seek')search(i);
+}
+function search(i){
+  const L=plist(),n=L.length,t=room.turn||0,cur=L[t%n],T=room.treasures||{},S=room.searched||{};
+  if(cur.id!==pid)return say('まだ'+cur.name+'さんの番です');
+  if(S['s'+i])return say('そこはもう調べ済みです');
+  if(T[pid]===i)return say('そこは自分の宝の場所です');
+  const hits=L.filter(p=>p.id!==pid&&T[p.id]===i).map(p=>p.id);
+  const total=Object.values(S).reduce((a,s)=>a+(s.hits||[]).length,0)+hits.length;
+  const u={['searched/s'+i]:hits.length?{by:pid,hits}:{by:pid},turn:t+1};
+  if(t+1>=n*TRIES||total>=n)u.phase='end';
+  room.searched=Object.assign({},S,{['s'+i]:u['searched/s'+i]}); room.turn=t+1; render();
+  api('PATCH','',u);
+}
+
+// ---- views ----
+function grid(cell){
+  return '<div class="room">'+SPOTS.map((s,i)=>{const c=cell(i)||{};
+    return `<button class="spot ${c.cls||''}" data-i="${i}" aria-label="${s[1]}">${c.icon||s[0]}<small>${c.label||s[1]}</small></button>`}).join('')+'</div>';
+}
+function home(){
+  const q=new URLSearchParams(location.search).get('room')||'';
+  const bad=DB_URL.includes('YOUR-PROJECT');
+  app.innerHTML=`<h1>💎 宝さがしルーム</h1>
+  ${bad?'<div class="card warn"><p>index.html の DB_URL を、自分のFirebase Realtime DatabaseのURLに書き換えてください。</p></div>':''}
+  <div class="card"><p>名前</p><input id="nm" maxlength="8" placeholder="ニックネーム" value="${esc(ls.get('tp_name')||'')}">
+  <button class="b" data-a="create">部屋をつくる</button></div>
+  <div class="card"><p>友だちの部屋に入る</p><input id="cd" maxlength="4" placeholder="部屋コード（4文字）" value="${esc(q.toUpperCase())}" autocapitalize="characters">
+  <button class="b sub" data-a="join">入る</button></div>
+  <div class="msg" id="msg"></div>`;
+}
+function render(){
+  if(!room){home();return}
+  const L=plist(),n=L.length,me=(room.players||{})[pid];
+  if(!me){leave();return}
+  const T=room.treasures||{},S=room.searched||{},ph=room.phase,isHost=room.host===pid;
+  const score=id=>Object.values(S).reduce((a,s)=>a+(s.by===id?(s.hits||[]).length:0),0);
+  let h='<h1>💎 宝さがしルーム</h1>';
+  const board='<div class="score">'+L.map(p=>`<span>${esc(p.name)} ${score(p.id)}💎</span>`).join('')+'</div>';
+
+  if(ph==='lobby'){
+    h+=`<div class="card"><p style="text-align:center">部屋コード</p><div class="code">${code}</div>
+    <button class="b sub" data-a="copy">招待リンクをコピー</button></div>
+    <div class="card"><p>参加者（${n}/${MAX}）</p>${L.map(p=>`<div class="pl"><span>${esc(p.name)}</span><span>${p.id===room.host?'ホスト':''}</span></div>`).join('')}</div>
+    ${isHost?`<button class="b" data-a="start" ${n<2?'disabled':''}>${n<2?'2人以上で始められます':'ゲームを始める'}</button>`:'<p class="msg">ホストが始めるのを待っています</p>'}`;
+  }
+  else if(ph==='hide'){
+    const done=L.filter(p=>p.hid).length;
+    h+=`<div class="turn">${me.hid?'かくしました！みんなを待っています':'宝をかくす場所を1つえらぶ'}</div>
+    <div class="msg">${done}/${n}人 かくし終わり</div>`;
+    h+=grid(i=>me.hid?(T[pid]===i?{cls:'mine',icon:'💎',label:'ここ'}:null):(sel===i?{cls:'sel',icon:'💎'}:null));
+    if(!me.hid)h+=`<button class="b" data-a="hide" ${sel==null?'disabled':''}>ここにかくす</button>`;
+  }
+  else if(ph==='seek'){
+    const t=room.turn||0,cur=L[t%n],mine=cur.id===pid,left=TRIES-Object.values(S).filter(s=>s.by===pid).length;
+    h+=`<div class="turn">${mine?'あなたの番！宝がありそうな場所をタップ':esc(cur.name)+'さんの番'}</div>${board}
+    <div class="msg" id="msg">残り${left}回</div>`;
+    h+=grid(i=>{const s=S['s'+i];
+      if(s)return (s.hits||[]).length?{cls:'hit',icon:'💎'+((s.hits.length>1)?'×'+s.hits.length:''),label:nameOf(s.by)}:{cls:'empty',icon:'✗',label:nameOf(s.by)};
+      return T[pid]===i?{cls:'mine',icon:'💎',label:'じぶん'}:null});
+  }
+  else{
+    const rank=L.slice().sort((a,b)=>score(b.id)-score(a.id));
+    h+=`<div class="turn">結果発表</div>
+    <div class="card">${rank.map((p,k)=>`<div class="pl"><span>${k+1}位 ${esc(p.name)}</span><span>${score(p.id)}💎</span></div>`).join('')}</div>`;
+    h+=grid(i=>{const o=L.filter(p=>T[p.id]===i);return o.length?{cls:'hit',icon:'💎',label:o.map(p=>esc(p.name)).join('・')}:null});
+    h+=isHost?'<button class="b" data-a="again">もう一回あそぶ</button>':'<p class="msg">ホストが次を始めるのを待っています</p>';
+  }
+  h+='<button class="b sub" data-a="leave">やめる</button>';
+  if(ph!=='seek'&&ph!=='hide')h+='<div class="msg" id="msg"></div>';
+  else if(ph==='hide')h+='<div class="msg" id="msg"></div>';
+  app.innerHTML=h;
+}
+app.onclick=e=>{
+  const b=e.target.closest('[data-a],[data-i]'); if(!b)return;
+  if(b.dataset.i!==undefined)return tap(+b.dataset.i);
+  ({create,join,start,hide,again,leave,copy})[b.dataset.a]();
+};
+
+// resume
+const saved=ls.get('tp_code');
+if(saved&&!DB_URL.includes('YOUR-PROJECT')){code=saved;api('GET').then(r=>{r?subscribe():(code=null,ls.set('tp_code',null),home())})}
+else home();
+</script>
+</body>
+</html>
